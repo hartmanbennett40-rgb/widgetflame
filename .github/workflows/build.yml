@@ -1,0 +1,51 @@
+name: Build Flame IPA
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the Xcode project
+        run: |
+          brew install xcodegen
+          mkdir Sources
+          cp FlameApp.swift Sources/
+          cat > project.yml <<'EOF'
+          name: Flame
+          options:
+            bundleIdPrefix: com.bennett
+          targets:
+            Flame:
+              type: application
+              platform: iOS
+              deploymentTarget: "26.0"
+              sources: [Sources]
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.bennett.flame
+                  GENERATE_INFOPLIST_FILE: YES
+                  MARKETING_VERSION: "1.0"
+                  CURRENT_PROJECT_VERSION: "1"
+                  SWIFT_VERSION: "5.0"
+                  TARGETED_DEVICE_FAMILY: "1"
+                  INFOPLIST_KEY_CFBundleDisplayName: Flame
+                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
+                  INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+          EOF
+          xcodegen generate
+      - name: Compile
+        run: |
+          xcodebuild -project Flame.xcodeproj -scheme Flame -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Pack the IPA
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Flame.app Payload/
+          zip -qry Flame.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Flame-ipa
+          path: Flame.ipa
